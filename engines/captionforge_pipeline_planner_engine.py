@@ -326,6 +326,13 @@ def get_pass_a_model_plan(pipeline_plan: Any, model_key: str, *, widget_captions
     }
 
 
+def _check_artifact_symlinks(working_dir, output_root):
+    if working_dir.is_dir():
+        for child in working_dir.iterdir():
+            if child.is_symlink() and not child.resolve().is_relative_to(output_root):
+                raise ValueError("artifact path resolves outside the selected output directory")
+
+
 def _derive_paths(output_dir: str, run_name: str, image_root: str = "") -> dict[str, str]:
     """Derive planner-owned artifact paths.
 
@@ -337,7 +344,10 @@ def _derive_paths(output_dir: str, run_name: str, image_root: str = "") -> dict[
     """
     output_root = Path(str(output_dir or "").strip() or ".")
     name = _clean_name(run_name)
-    working_dir = output_root / f"{name}__working"
+    working_dir = (output_root.expanduser() / f"{name}_working").resolve()
+    if not working_dir.is_relative_to(output_root.expanduser().resolve()):
+        raise ValueError("working directory resolves outside the selected output directory")
+    _check_artifact_symlinks(working_dir, output_root.expanduser().resolve())
     caption_jsonl = working_dir / f"{name}__A_RAW_CAPTIONS.jsonl"
     return {
         "output_root": str(output_root),
